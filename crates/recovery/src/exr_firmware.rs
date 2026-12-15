@@ -5,7 +5,34 @@ use crate::{
     image::{self, Plan, Result, extent, hash, put, require},
 };
 use serde::{Deserialize, Serialize};
-const BASE: usize = 0x2000;
+const BASE: usize = 0x9000;
+/// Loader text that both cores' reset code runs from.
+const LOADER_TEXT: usize = 0x40000;
+
+/// The byte ranges each core's reset code zero-fills before the loader's C code runs.
+///
+/// The fill is `ldr r0, [pc, #n]; mov r1, #bytes; lsr r1, r1, #2` followed by a store loop, with the base in the
+/// literal pool. The reader must survive these fills, which run again when the card hands off to RAM 0.
+fn reset_fills(ram: &[u8]) -> Vec<(usize, usize)> {
+    let end = ram.len().min(LOADER_TEXT) & !3;
+    let word = |at: usize| image::word(ram, at).ok();
+    (0..end.saturating_sub(8))
+        .step_by(4)
+        .filter_map(|at| {
+            let load = word(at)?;
+            let count = word(at + 4)?;
+            if load & 0xffff_f000 != 0xe59f_0000
+                || count & 0xffff_f000 != 0xe3a0_1000
+                || word(at + 8)? != 0xe1a0_1121
+            {
+                return None;
+            }
+            let base = word(at + 8 + (load & 0xfff) as usize)? as usize;
+            let bytes = (count & 0xff).rotate_right(2 * ((count >> 8) & 0xf)) as usize;
+            Some((base, base.checked_add(bytes)?))
+        })
+        .collect()
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transport {
@@ -79,6 +106,14 @@ impl Transport {
             }),
             "EXR firmware reader overlaps loader BSS or escapes loaded text",
         )?;
+        let fills = reset_fills(ram);
+        require(
+            !fills.is_empty()
+                && fills
+                    .iter()
+                    .all(|(start, end)| *end <= BASE || *start >= BASE + slot.size),
+            "EXR firmware reader overlaps a loader reset stack fill",
+        )?;
         let source = inverted
             .get(self.dat_offset..)
             .ok_or_else(|| image::Error::Invalid("EXR firmware DAT bias escapes source".into()))?;
@@ -135,5 +170,34 @@ impl Transport {
             0xea000000 | ((delta >> 2) as u32 & 0xffffff),
         )?;
         Ok(source.to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fill_at(ram: &mut [u8], at: usize, literal: usize, base: u32) {
+        let load = 0xe59f_0000 | (literal - at - 8) as u32;
+        for (index, value) in [load, 0xe3a0_1b0a, 0xe1a0_1121].into_iter().enumerate() {
+            ram[at + 4 * index..at + 4 * index + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        ram[literal..literal + 4].copy_from_slice(&base.to_le_bytes());
+    }
+
+    #[test]
+    fn reset_fills_decode_base_and_size_and_stay_clear_of_the_reader() {
+        let mut ram = vec![0xff; LOADER_TEXT];
+        fill_at(&mut ram, 0x200c4, 0x20304, 0x1800);
+        fill_at(&mut ram, 0x300c4, 0x30304, 0x11800);
+        let fills = reset_fills(&ram);
+        assert_eq!(fills, [(0x1800, 0x4000), (0x11800, 0x14000)]);
+        assert!(fills.iter().all(|(start, end)| *end <= BASE || *start >= BASE + 0x1000));
+    }
+
+    #[test]
+    fn reset_fills_ignore_other_text() {
+        assert!(reset_fills(&vec![0xff; LOADER_TEXT]).is_empty());
+        assert!(reset_fills(&[0; 8]).is_empty());
     }
 }
