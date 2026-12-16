@@ -3395,6 +3395,7 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
+      "sd_host": 4294197248,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -3620,6 +3621,7 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
+      "sd_host": 4294197248,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -8375,7 +8377,8 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
-      "next_cluster": 2147488588
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248
     },
     "setup": null,
     "xp5": null,
@@ -11000,6 +11003,7 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
+      "sd_host": 4294197248,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -16262,7 +16266,8 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
-      "next_cluster": 2147488588
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248
     },
     "setup": null,
     "xp5": null,
@@ -17793,6 +17798,7 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
+      "sd_host": 4294197248,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,

@@ -136,6 +136,7 @@ impl Transport {
             offset,
             file_size,
             api.next_cluster as usize,
+            api.sd_host as usize,
         ]
         .into_iter()
         .enumerate()

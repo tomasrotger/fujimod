@@ -12,6 +12,8 @@ pub struct Exr {
     pub filesystem: u32,
     /// The ROM's FAT walk: cluster number in, the next cluster of its chain out (below 2 on failure).
     pub next_cluster: u32,
+    /// The SD host controller the ROM's file routines drive.
+    pub sd_host: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware_transport: Option<crate::exr_firmware::Transport>,
 }
@@ -27,6 +29,8 @@ pub fn stage(api: &Exr, ram: &[u8]) -> Result<Vec<u8>> {
             && (0x80000000..0x80002000).contains(&api.read)
             && api.next_cluster & 3 == 0
             && (0x80000000..0x80002000).contains(&api.next_cluster)
+            && api.sd_host & 0xff == 0
+            && api.sd_host >= 0xfff00000
             && api.filesystem == 0xfff00000,
         "EXR filesystem ABI differs",
     )?;
@@ -94,6 +98,7 @@ mod tests {
             read: 0x80001b38,
             filesystem: 0xfff00000,
             next_cluster: 0x8000134c,
+            sd_host: 0xfff44000,
             firmware_transport: None,
         };
         let payload = vec![0x35; 70001];
@@ -107,6 +112,7 @@ mod tests {
         );
         assert!(stage(&api, &[]).is_err());
         assert!(stage(&Exr { read: 0, ..api.clone() }, &payload).is_err());
-        assert!(stage(&Exr { next_cluster: 2, ..api }, &payload).is_err());
+        assert!(stage(&Exr { next_cluster: 2, ..api.clone() }, &payload).is_err());
+        assert!(stage(&Exr { sd_host: 0x40000000, ..api }, &payload).is_err());
     }
 }
