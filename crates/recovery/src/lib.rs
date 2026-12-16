@@ -685,7 +685,8 @@ impl Recipe {
                     if let Some(overlay) = overlay {
                         image::overlay(&mut ram, plan, overlay)?;
                     }
-                    let mut files = exr::package(api, header, &inverted, plan, ram)?;
+                    let lamp = green_led::exr_lamp(self, source)?;
+                    let mut files = exr::package(api, header, &inverted, plan, ram, lamp)?;
                     early_led::stage(self, source, &mut files[1].bytes, 0, 0, 0xffff)?;
                     files
                 }

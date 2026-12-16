@@ -74,6 +74,28 @@ pub(crate) fn verified_writes(
     binding.writes(recipe, &verified)
 }
 
+/// The green lamp of a stock-GPIO binding on the EXR GPIO block (port registers 64 bytes apart
+/// from 0xfff89000), from the same verified descriptor the LED writes use.
+pub(crate) fn exr_lamp(recipe: &Recipe, source: &[u8]) -> Result<Option<crate::exr::Lamp>> {
+    let Some(binding) = binding(&recipe.firmware_id)? else {
+        return Ok(None);
+    };
+    if !matches!(binding.initialization, Initialization::StockGpio { .. }) {
+        return Ok(None);
+    }
+    verified_writes(recipe, source)?;
+    let inverted = fujimod_firmware::invert(source);
+    let pair = &binding.proofs[0];
+    let raw = pair.source.read(&inverted)?;
+    let ident = image::word(&raw, pair.offset + 8)?;
+    let polarity = image::word(&raw, pair.offset + 12)?;
+    Ok(Some(crate::exr::Lamp {
+        gpio: 0xfff89000 + (ident >> 16) * 64,
+        pin: ident & 0xffff,
+        lit_level: polarity,
+    }))
+}
+
 /// Keep the selected green latch asserted through the stock loader GPIO table.
 /// The application and its endpoint writer remain unchanged.
 pub(crate) fn preserve_loader_green(

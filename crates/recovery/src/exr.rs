@@ -19,7 +19,16 @@ pub struct Exr {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware_transport: Option<crate::exr_firmware::Transport>,
 }
-pub fn stage(api: &Exr, ram: &[u8]) -> Result<Vec<u8>> {
+/// The green lamp the stage reports through: its GPIO data register, pin and lit level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub gpio: u32,
+    pub pin: u32,
+    pub lit_level: u32,
+}
+/// The stage loader. With a lamp it toggles it every MiB of `ffuser.bin`, flashes a failure code
+/// and lights it before the handoff.
+pub fn stage(api: &Exr, ram: &[u8], lamp: Option<Lamp>) -> Result<Vec<u8>> {
     require(
         !ram.is_empty() && ram.len() < 0x40000000,
         "Invalid EXR RAM extent",
@@ -38,6 +47,15 @@ pub fn stage(api: &Exr, ram: &[u8]) -> Result<Vec<u8>> {
             && api.filesystem == 0xfff00000,
         "EXR filesystem ABI differs",
     )?;
+    require(
+        lamp.is_none_or(|lamp| {
+            (0xfff89000..0xfff89400).contains(&lamp.gpio)
+                && lamp.gpio & 63 == 0
+                && lamp.pin < 16
+                && lamp.lit_level <= 1
+        }),
+        "EXR stage lamp differs",
+    )?;
     let loader = &sd_loader::LAYOUT.stage;
     let mut bytes = loader.bytes().to_vec();
     for (i, value) in [
@@ -46,6 +64,8 @@ pub fn stage(api: &Exr, ram: &[u8]) -> Result<Vec<u8>> {
         api.filesystem,
         ram.len() as u32,
         xp4::crc32(ram),
+        lamp.map_or(0, |lamp| lamp.gpio),
+        lamp.map_or(0, |lamp| lamp.pin | lamp.lit_level << 8),
     ]
     .into_iter()
     .enumerate()
@@ -64,6 +84,7 @@ pub fn package(
     inverted: &[u8],
     plan: &Plan,
     mut ram: Vec<u8>,
+    lamp: Option<Lamp>,
 ) -> Result<Vec<File>> {
     require(
         plan.entry == 0 && header.entry == 0 && header.load_address == 0,
@@ -86,7 +107,7 @@ pub fn package(
     }
     let files = vec![
         File::new("ffsys.bin", system)?,
-        File::new("ffboot.bin", stage(api, &ram)?)?,
+        File::new("ffboot.bin", stage(api, &ram, lamp)?)?,
         File::new("ffuser.bin", ram)?,
     ];
     Ok(files)
@@ -107,7 +128,7 @@ mod tests {
             firmware_transport: None,
         };
         let payload = vec![0x35; 70001];
-        let bytes = stage(&api, &payload).unwrap();
+        let bytes = stage(&api, &payload, None).unwrap();
         assert!(bytes.len() < 0x10000);
         let config = sd_loader::LAYOUT.stage.config;
         assert_eq!(image::word(&bytes, config + 12).unwrap(), 70001);
@@ -115,10 +136,10 @@ mod tests {
             image::word(&bytes, config + 16).unwrap(),
             xp4::crc32(&payload)
         );
-        assert!(stage(&api, &[]).is_err());
-        assert!(stage(&Exr { read: 0, ..api.clone() }, &payload).is_err());
-        assert!(stage(&Exr { next_cluster: 2, ..api.clone() }, &payload).is_err());
-        assert!(stage(&Exr { sd_host: 0x40000000, ..api.clone() }, &payload).is_err());
-        assert!(stage(&Exr { card_state: 0x80000000, ..api }, &payload).is_err());
+        assert!(stage(&api, &[], None).is_err());
+        assert!(stage(&Exr { read: 0, ..api.clone() }, &payload, None).is_err());
+        assert!(stage(&Exr { next_cluster: 2, ..api.clone() }, &payload, None).is_err());
+        assert!(stage(&Exr { sd_host: 0x40000000, ..api.clone() }, &payload, None).is_err());
+        assert!(stage(&Exr { card_state: 0x80000000, ..api }, &payload, None).is_err());
     }
 }
