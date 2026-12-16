@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "image_bytes": 1628,
+  "image_bytes": 1736,
   "stage": {
     "offset": 0,
     "size": 388,
@@ -13,12 +13,12 @@
   "firmware": {
     "address": 36864,
     "offset": 388,
-    "size": 1240,
+    "size": 1348,
     "symbols": {
-      "exr_firmware_config": 696,
+      "exr_firmware_config": 804,
       "exr_firmware_indexed": 80,
-      "exr_firmware_indexed3": 660,
-      "exr_firmware_indexed4": 640
+      "exr_firmware_indexed3": 764,
+      "exr_firmware_indexed4": 744
     }
   }
 }
