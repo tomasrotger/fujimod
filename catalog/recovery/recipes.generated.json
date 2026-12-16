@@ -3396,6 +3396,7 @@
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
       "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -3622,6 +3623,7 @@
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
       "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -3648,7 +3650,20 @@
           200180,
           200220,
           201604
-        ]
+        ],
+        "store_dump": {
+          "call": 8018628,
+          "routine": 8052692,
+          "signal": {
+            "gpio": 4294480832,
+            "pin": 2,
+            "lit_level": 0
+          },
+          "signature": {
+            "offset": 512,
+            "value": 43605
+          }
+        }
       }
     },
     "setup": null,
@@ -8378,7 +8393,8 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
-      "sd_host": 4294197248
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     },
     "setup": null,
     "xp5": null,
@@ -11004,6 +11020,7 @@
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
       "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
@@ -16267,7 +16284,8 @@
       "read": 2147490616,
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
-      "sd_host": 4294197248
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     },
     "setup": null,
     "xp5": null,
@@ -17799,6 +17817,7 @@
       "filesystem": 4293918720,
       "next_cluster": 2147488588,
       "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,

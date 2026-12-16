@@ -41,6 +41,45 @@ pub struct Transport {
     pub indexed_arguments: usize,
     pub dat_offset: usize,
     pub suppressed_loader_calls: Vec<usize>,
+    /// A stock call that fills a buffer from internal storage, `(buffer, size) -> result`. The reader wraps it:
+    /// after the stock routine returns, it copies the buffer into the card's `DUMP.BIN` when that file requests a
+    /// dump, and changes nothing otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_dump: Option<StoreDump>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoreDump {
+    /// The `bl` that calls the stock routine.
+    pub call: usize,
+    /// The stock routine it calls.
+    pub routine: usize,
+    /// The lamp the dump reports through: blinking for a complete dump, off for a card error.
+    pub signal: Signal,
+    /// A valid store's 16-bit signature and its offset, as the start-up checks it after the read. The reader stops
+    /// the camera instead of letting the start-up act on a store without it.
+    pub signature: StoreSignature,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoreSignature {
+    pub offset: u32,
+    pub value: u32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Signal {
+    /// The lamp's GPIO port data register, written as `(bit << 16) | value`.
+    pub gpio: usize,
+    pub pin: u32,
+    /// The pin level that lights the lamp.
+    pub lit_level: u32,
+}
+/// The `bl` at `at` that reaches `target`, if it is within range.
+fn branch_link(at: usize, target: usize) -> Option<u32> {
+    let delta = target as i64 - at as i64 - 8;
+    (delta % 4 == 0 && (-0x2000000..0x2000000).contains(&delta))
+        .then(|| 0xeb000000 | ((delta >> 2) as u32 & 0xffffff))
 }
 impl Transport {
     pub(super) fn install(
@@ -137,6 +176,15 @@ impl Transport {
             file_size,
             api.next_cluster as usize,
             api.sd_host as usize,
+            api.card_state as usize,
+            self.store_dump.as_ref().map_or(0, |dump| dump.routine),
+            self.store_dump.as_ref().map_or(0, |dump| dump.signal.gpio),
+            self.store_dump
+                .as_ref()
+                .map_or(0, |dump| (dump.signal.pin | dump.signal.lit_level << 8) as usize),
+            self.store_dump.as_ref().map_or(0, |dump| {
+                (dump.signature.offset | dump.signature.value << 16) as usize
+            }),
         ]
         .into_iter()
         .enumerate()
@@ -165,6 +213,24 @@ impl Transport {
             delta % 4 == 0 && (-0x2000000..0x2000000).contains(&delta),
             "EXR indexed hook exceeds ARM branch range",
         )?;
+        if let Some(dump) = &self.store_dump {
+            let stock = branch_link(dump.call, dump.routine);
+            let wrapper = branch_link(dump.call, loader.address + loader.symbols["exr_store_dump"]);
+            require(
+                dump.call & 3 == 0
+                    && stock.is_some()
+                    && wrapper.is_some()
+                    && image::word(ram, dump.call).ok() == stock
+                    && (0xfff89000..0xfff89400).contains(&dump.signal.gpio)
+                    && dump.signal.gpio & 63 == 0
+                    && dump.signal.pin < 16
+                    && dump.signal.lit_level <= 1
+                    && dump.signature.offset < 0x10000
+                    && (1..0x10000).contains(&dump.signature.value),
+                "EXR store dump call differs",
+            )?;
+            put(ram, dump.call, wrapper.unwrap())?;
+        }
         ram[BASE..BASE + program.len()].copy_from_slice(&program);
         put(
             ram,
@@ -185,6 +251,15 @@ mod tests {
             ram[at + 4 * index..at + 4 * index + 4].copy_from_slice(&value.to_le_bytes());
         }
         ram[literal..literal + 4].copy_from_slice(&base.to_le_bytes());
+    }
+
+    #[test]
+    fn store_dump_calls_are_checked_branch_links() {
+        // X100 2.11: `bl 0x7adfd4` at 0x7a5ac4, retargeted to a reader routine in the reservation.
+        assert_eq!(branch_link(0x7a5ac4, 0x7adfd4), Some(0xeb002142));
+        assert_eq!(branch_link(0x7a5ac4, 0x97fc), Some(0xebe18f4c));
+        assert_eq!(branch_link(0, 0x2000008), None);
+        assert_eq!(branch_link(0, 6), None);
     }
 
     #[test]

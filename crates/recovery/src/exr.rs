@@ -14,6 +14,8 @@ pub struct Exr {
     pub next_cluster: u32,
     /// The SD host controller the ROM's file routines drive.
     pub sd_host: u32,
+    /// The ROM's SD card state; bit 0 of `+0xc` marks a block-addressed card.
+    pub card_state: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware_transport: Option<crate::exr_firmware::Transport>,
 }
@@ -31,6 +33,8 @@ pub fn stage(api: &Exr, ram: &[u8]) -> Result<Vec<u8>> {
             && (0x80000000..0x80002000).contains(&api.next_cluster)
             && api.sd_host & 0xff == 0
             && api.sd_host >= 0xfff00000
+            && api.card_state & 3 == 0
+            && (0xfff00000..0xfff01000).contains(&api.card_state)
             && api.filesystem == 0xfff00000,
         "EXR filesystem ABI differs",
     )?;
@@ -99,6 +103,7 @@ mod tests {
             filesystem: 0xfff00000,
             next_cluster: 0x8000134c,
             sd_host: 0xfff44000,
+            card_state: 0xfff00234,
             firmware_transport: None,
         };
         let payload = vec![0x35; 70001];
@@ -113,6 +118,7 @@ mod tests {
         assert!(stage(&api, &[]).is_err());
         assert!(stage(&Exr { read: 0, ..api.clone() }, &payload).is_err());
         assert!(stage(&Exr { next_cluster: 2, ..api.clone() }, &payload).is_err());
-        assert!(stage(&Exr { sd_host: 0x40000000, ..api }, &payload).is_err());
+        assert!(stage(&Exr { sd_host: 0x40000000, ..api.clone() }, &payload).is_err());
+        assert!(stage(&Exr { card_state: 0x80000000, ..api }, &payload).is_err());
     }
 }
