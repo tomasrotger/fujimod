@@ -200,6 +200,7 @@ fn card_session_with_media(
             Options {
                 base,
                 erase_ticks: 10,
+                irq: 80,
             },
             medium,
         )

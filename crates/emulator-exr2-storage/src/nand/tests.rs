@@ -50,10 +50,14 @@ fn medium() -> Nand {
     .unwrap()
 }
 fn model(small: bool) -> NandController {
+    model_on_line(small, 80)
+}
+fn model_on_line(small: bool, irq: u32) -> NandController {
     NandController::new(
         Options {
             erase_ticks: 64,
             base: BASE,
+            irq,
         },
         Nand::new(
             fujimod_emulator_devices::parts::nand::Options {
@@ -407,6 +411,7 @@ fn register_base_is_an_option_and_must_be_page_aligned() {
         Options {
             erase_ticks: 64,
             base: 0xfff46000,
+            irq: 80,
         },
         medium(),
     )
@@ -431,7 +436,8 @@ fn register_base_is_an_option_and_must_be_page_aligned() {
         NandController::new(
             Options {
                 erase_ticks: 64,
-                base: 0xfff46004
+                base: 0xfff46004,
+                irq: 80,
             },
             medium()
         )
@@ -483,4 +489,36 @@ fn clock_gate_refuses_access_while_the_nand_clock_is_stopped() {
     gate.store(true, std::sync::atomic::Ordering::Relaxed);
     write(&mut m, &mut h, 0x24, 0x40);
     assert_eq!(read(&mut m, &mut h, 0x24), 0x40);
+}
+
+#[test]
+fn the_command_complete_interrupt_raises_the_declared_line() {
+    // EXR II wires completion to line 80; the X100 (EXR) to line 57.
+    let mut m = model_on_line(false, 57);
+    let mut h = TestHost::new();
+    for (o, v) in [
+        (0, 1),
+        (0x54, 8),
+        (0x1c, 0x300004),
+        (0x884, 0x10001),
+        (0x8a0, 0x401000),
+        (0x8a4, 0x1000),
+        (0x8a8, 0x100000),
+        (8, 0x8013b3),
+    ] {
+        write(&mut m, &mut h, o, v);
+    }
+    tick(&mut m, &mut h, 4);
+    assert_eq!(h.irqs, [(0, 57)]);
+    assert!(
+        NandController::new(
+            Options {
+                erase_ticks: 64,
+                base: BASE,
+                irq: 128
+            },
+            medium()
+        )
+        .is_err()
+    );
 }
