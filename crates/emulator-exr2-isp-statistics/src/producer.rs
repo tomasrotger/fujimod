@@ -4,13 +4,13 @@
 //! A completed record does not block the next frame edge: its acknowledge
 //! handshake stays strict while the next accumulation latches and runs. A
 //! completion while the previous record is unacknowledged is an unsupported
-//! overrun.
+//! overrun, unless the options declare that such a record is replaced.
 use fujimod_emulator_devices::exr2::irq_routes::{Irq, IrqRoutes};
 use fujimod_emulator_devices::work::Job;
 use fujimod_emulator_devices::{Cx, Device};
 use fujimod_emulator_image_formation::radiometric::FrozenReadout;
 use fujimod_emulator_imaging::analysis::ImageLayout;
-use fujimod_emulator_imaging::exr2_isp::options::producer::Options;
+use fujimod_emulator_imaging::exr2_isp::options::producer::{Options, UnacknowledgedCompletion};
 use fujimod_emulator_imaging::exr2_isp::{dma, due};
 use fujimod_emulator_imaging::scene::{ImageFrames, StatisticsFrames, StatisticsSpan};
 use serde::{Deserialize, Serialize};
@@ -691,9 +691,14 @@ impl Block18000 {
             } else {
                 // One completed record may wait behind an acknowledged one; a
                 // completion beside an unacknowledged record has no modeled law.
-                let queue = self.ack_channel.is_some();
+                let mut queue = self.ack_channel.is_some();
                 if queue && (self.ack_queued || !self.acknowledged()) {
-                    return Err("unsupported statistics completion overrun: a record completed while the previous record was unacknowledged".into());
+                    if self.options.unacknowledged_completion != UnacknowledgedCompletion::Replace {
+                        return Err("unsupported statistics completion overrun: a record completed while the previous record was unacknowledged".into());
+                    }
+                    // The new record replaces the unacknowledged one: the handshake restarts for it.
+                    self.ack_queued = false;
+                    queue = false;
                 }
                 self.finish_raster()?;
                 for s in &self.spans {

@@ -32,6 +32,23 @@ fn producer_with_metering(
     pixels_per_tick: Option<u64>,
     metering: Option<fujimod_emulator_imaging::exr2_isp::options::metering::Arithmetic>,
 ) -> (Block18000, StatisticsFrames, ImageFrames, IrqRoutes, Memory) {
+    producer_with_completion(
+        hist,
+        width,
+        height,
+        pixels_per_tick,
+        metering,
+        Default::default(),
+    )
+}
+fn producer_with_completion(
+    hist: bool,
+    width: usize,
+    height: usize,
+    pixels_per_tick: Option<u64>,
+    metering: Option<fujimod_emulator_imaging::exr2_isp::options::metering::Arithmetic>,
+    unacknowledged_completion: fujimod_emulator_imaging::exr2_isp::options::producer::UnacknowledgedCompletion,
+) -> (Block18000, StatisticsFrames, ImageFrames, IrqRoutes, Memory) {
     let images = ImageFrames::from_pixels(
         ImageLayout {
             width,
@@ -70,6 +87,7 @@ fn producer_with_metering(
             parameter_base: 0xfff28000,
             irq: 0x2e,
             mode_layout: Default::default(),
+            unacknowledged_completion,
         },
         producer::Wiring {
             grid: None,
@@ -155,6 +173,7 @@ fn producer_with_raster_banks() -> (
             parameter_base: 0xfff28000,
             irq: 0x2e,
             mode_layout: Default::default(),
+            unacknowledged_completion: Default::default(),
         },
         producer::Wiring {
             grid: None,
@@ -443,6 +462,7 @@ fn external_statistics_preserve_a_span_overlapping_the_histogram_destination() {
             parameter_base: 0xfff28000,
             irq: 0x2e,
             mode_layout: Default::default(),
+            unacknowledged_completion: Default::default(),
         },
         producer::Wiring {
             grid: None,
@@ -874,6 +894,7 @@ fn producer_windows_and_completion_line_are_options() {
             parameter_base: 0xfff34000,
             irq: 0x27,
             mode_layout: fujimod_emulator_imaging::exr2_isp::options::producer::ModeLayout::ExrPro,
+            unacknowledged_completion: Default::default(),
         },
         producer::Wiring {
             grid: None,
@@ -961,6 +982,7 @@ fn exr_pro_layout_refuses_parameter_bank_arithmetic() {
         parameter_base: 0xfff34000,
         irq: 0x27,
         mode_layout: fujimod_emulator_imaging::exr2_isp::options::producer::ModeLayout::ExrPro,
+        unacknowledged_completion: Default::default(),
     };
     let wiring = producer::Wiring {
         grid: None,
@@ -969,4 +991,42 @@ fn exr_pro_layout_refuses_parameter_bank_arithmetic() {
         routes: routes(0x27),
     };
     assert!(Block18000::new(options, wiring).is_err());
+}
+
+#[test]
+fn a_declared_replacing_producer_takes_the_newest_unacknowledged_record() {
+    // The X100's live view reprograms the producer every frame and never acknowledges a record.
+    let (mut d, frames, _, _, mut m) = producer_with_completion(
+        false,
+        4,
+        2,
+        None,
+        None,
+        fujimod_emulator_imaging::exr2_isp::options::producer::UnacknowledgedCompletion::Replace,
+    );
+    for (index, tick) in [(1, 10), (2, 15), (3, 20), (4, 25)] {
+        frames.publish(FrameEdge { index, tick }).unwrap();
+        m.now = tick;
+        let mut cx = Cx::new(&mut m, 0, 0, 0);
+        d.advance(&mut cx);
+        assert_eq!(cx.refusal(), None);
+    }
+    // The handshake still answers the latest record.
+    acknowledge(&mut d, &mut m, 0);
+}
+
+#[test]
+fn the_same_unacknowledged_frames_overrun_a_refusing_producer() {
+    let (mut d, frames, _, _, mut m) = producer(false);
+    let mut refused = false;
+    for (index, tick) in [(1, 10), (2, 15), (3, 20), (4, 25)] {
+        frames.publish(FrameEdge { index, tick }).unwrap();
+        m.now = tick;
+        let mut cx = Cx::new(&mut m, 0, 0, 0);
+        d.advance(&mut cx);
+        refused |= cx
+            .refusal()
+            .is_some_and(|r| r.contains("unsupported statistics completion overrun"));
+    }
+    assert!(refused);
 }

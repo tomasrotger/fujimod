@@ -34,6 +34,20 @@ pub struct Options {
     /// interpreted, so contrast and metering arithmetic (which read the parameter bank) are refused.
     #[serde(default)]
     pub mode_layout: ModeLayout,
+    /// What a completion does while the previous record is still unacknowledged. `refuse` (the default) has no
+    /// modeled law. `replace` is for drivers that reprogram the producer every frame and take the DMA results
+    /// without the completion interrupt or its acknowledgement (the X100 in live view): the new record replaces
+    /// the pending one, and an acknowledgement handshake then answers the latest record.
+    #[serde(default)]
+    pub unacknowledged_completion: UnacknowledgedCompletion,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UnacknowledgedCompletion {
+    #[default]
+    Refuse,
+    Replace,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
