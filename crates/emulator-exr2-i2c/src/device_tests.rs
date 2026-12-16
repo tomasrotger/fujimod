@@ -655,3 +655,72 @@ fn cable_following_bus_answers_with_the_parts_for_the_present_cable() {
     bus.restore_checkpoint(&saved).unwrap();
     assert_eq!(profile(&bus), json!("DeclaredSecondary"));
 }
+
+fn primary_bridge_options(bridge_address: Option<u8>) -> Result<Options, serde_json::Error> {
+    serde_json::from_value(json!({
+        "base":0xfff85000u32,"irq":101,"modes":[1],"transfer_ticks":4,
+        "profile":"declared-register-status-pair-latched-irq-unmeasured",
+        "parts":{"kind":"primary","sensor_address":null,"prefix_address":null,"sensor_fields":[],
+        "prefix_high":0,"heartbeat_register":0,"topology":[114],"stationary":false,"status":[],
+        "commands":[{"address":114,"prefix_mask":0,"prefix_value":0,"register_mask":255,
+            "write_masks":[[0,255],[1,255],[2,255],[3,255]],"read_frames":[],"commands":[]}],
+        "bridge_address":bridge_address}
+    }))
+}
+
+#[test]
+fn a_primary_command_endpoint_drives_the_lens_bridge_after_stop() {
+    // A primary channel whose command-register endpoint 114 is the lens motor
+    // bridge, beside other parts on the same bus (the X100's channel 0).
+    let mut host = Services::default();
+    let (_, controllers) = controllers(&mut host, 101);
+    let bridge = fujimod_emulator_devices::parts::lens_bridge::Registers::default();
+    let mut bus = I2cController::new(
+        primary_bridge_options(Some(114)).unwrap(),
+        Wiring {
+            controllers,
+            cable: None,
+            bridge: Some(bridge.clone()),
+        },
+    )
+    .unwrap();
+    write(&mut bus, &mut host, 0xfff85010, 1).unwrap();
+    write(&mut bus, &mut host, 0xfff85000, 1).unwrap();
+    write(&mut bus, &mut host, 0xfff85008, 0x19).unwrap();
+    finish(&mut bus, &mut host);
+    write(&mut bus, &mut host, 0xfff85008, 0xa).unwrap();
+    write(&mut bus, &mut host, 0xfff85004, 114 << 1).unwrap();
+    finish(&mut bus, &mut host);
+    for b in [0, 0x52] {
+        write(&mut bus, &mut host, 0xfff85004, b).unwrap();
+        finish(&mut bus, &mut host);
+    }
+    assert_eq!(bridge.snapshot()[0], 0);
+    write(&mut bus, &mut host, 0xfff85008, 0xb).unwrap();
+    finish(&mut bus, &mut host);
+    assert_eq!(bridge.snapshot(), [0x52, 0, 0, 0]);
+}
+
+#[test]
+fn a_primary_bridge_needs_its_declared_command_endpoint() {
+    let mut host = Services::default();
+    let (_, controllers) = controllers(&mut host, 101);
+    let bridge = fujimod_emulator_devices::parts::lens_bridge::Registers::default();
+    assert!(
+        I2cController::new(
+            primary_bridge_options(None).unwrap(),
+            Wiring {
+                controllers,
+                cable: None,
+                bridge: Some(bridge),
+            },
+        )
+        .is_err()
+    );
+    assert!(
+        primary_bridge_options(Some(115))
+            .map_err(|e| e.to_string())
+            .and_then(|o| o.build_with_cable().map(|_| ()))
+            .is_err()
+    );
+}

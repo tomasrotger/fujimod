@@ -42,6 +42,14 @@ pub struct Bank {
 impl Registers {
     /// Registers of the bridge target, whether it is active or parked.
     pub fn bridge_registers(&self) -> &WordMap {
+        if self.channel == super::Channel::Primary
+            && let Some(endpoint) = self
+                .parts
+                .bridge_address
+                .and_then(|a| self.parts.command_registers.iter().find(|c| c.address == a))
+        {
+            return &endpoint.registers;
+        }
         let c = &self.secondary;
         match c.bridge_address {
             Some(a) if c.register_address != Some(a) => c

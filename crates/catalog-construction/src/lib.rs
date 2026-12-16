@@ -351,6 +351,9 @@ pub enum Parts {
     /// primary hardware.
     #[serde(rename = "primary")]
     Primary {
+        /// Command-register endpoint that drives the attached lens motor bridge.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bridge_address: Option<u64>,
         /// commands.
         commands: Vec<CommandRegisters>,
         /// heartbeat register.

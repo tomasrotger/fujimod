@@ -123,8 +123,10 @@ impl I2cController {
         };
         if (engine.channel == Channel::Secondary) != wiring.cable.is_some()
             || wiring.bridge.is_some()
-                && (engine.channel != Channel::Secondary
-                    || engine.secondary.register_address.is_none())
+                && match engine.channel {
+                    Channel::Secondary => engine.secondary.register_address.is_none(),
+                    Channel::Primary => engine.parts.bridge_address.is_none(),
+                }
         {
             return Err(
                 "I2C cable or lens-bridge connection does not match its attached parts".into(),

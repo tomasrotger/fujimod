@@ -9438,6 +9438,15 @@
           "additionalProperties": false,
           "description": "primary hardware.",
           "properties": {
+            "bridge_address": {
+              "description": "Command-register endpoint that drives the attached lens motor bridge.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "commands": {
               "description": "commands.",
               "items": {

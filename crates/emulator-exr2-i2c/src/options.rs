@@ -49,6 +49,10 @@ pub enum Parts {
         stationary: bool,
         status: Vec<register_status::Options>,
         commands: Vec<command_registers::Options>,
+        /// The command-register endpoint that drives an attached lens motor
+        /// bridge (its registers 0..3).
+        #[serde(default)]
+        bridge_address: Option<u8>,
     },
     Secondary(Box<Secondary>),
 }
@@ -195,6 +199,7 @@ impl Options {
                 stationary,
                 status,
                 commands,
+                bridge_address,
             } => {
                 let addresses = sensor_address
                     .into_iter()
@@ -215,6 +220,7 @@ impl Options {
                     || stationary
                         && (model.profile != Some(Profile::RegisterStatus)
                             || sensor_address.is_none())
+                    || bridge_address.is_some_and(|a| !commands.iter().any(|c| c.address == a))
                 {
                     return Err("invalid primary I2C attached-part inputs".into());
                 }
@@ -246,6 +252,7 @@ impl Options {
                     stationary,
                     status,
                     command_registers,
+                    bridge_address,
                     ..Default::default()
                 }
             }

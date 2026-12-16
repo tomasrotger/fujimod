@@ -2160,6 +2160,7 @@ type ConstructionParts = ConstructionPartsVariant0 | ConstructionPartsVariant1
 
 
 class ConstructionPartsVariant0(TypedDict, total=False):
+    bridge_address: NotRequired[int | None]
     commands: Required[list[ConstructionCommandRegisters]]
     heartbeat_register: Required[int]
     kind: Required[Literal["primary"]]
