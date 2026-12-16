@@ -23,7 +23,8 @@
     "file_api": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588
     }
   },
   "exrpro": {
@@ -37,7 +38,8 @@
     "file_api": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588
     }
   },
   "xpp": {
