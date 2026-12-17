@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "image_bytes": 4456,
+  "image_bytes": 4508,
   "stage": {
     "offset": 0,
-    "size": 680,
-    "config": 652,
+    "size": 732,
+    "config": 704,
     "sram": 4293920768,
-    "sram_size": 616,
+    "sram_size": 668,
     "stack_bottom": 4293922816,
     "stack_top": 4293926904
   },
   "firmware": {
     "address": 36864,
-    "offset": 680,
+    "offset": 732,
     "size": 3776,
     "symbols": {
       "exr_firmware_config": 2616,
