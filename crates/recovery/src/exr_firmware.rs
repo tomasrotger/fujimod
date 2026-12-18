@@ -175,6 +175,9 @@ impl Transport {
         let source = inverted
             .get(self.dat_offset..)
             .ok_or_else(|| image::Error::Invalid("EXR firmware DAT bias escapes source".into()))?;
+        // The namespace the reader serves: the start-up reloads loaded text from it (the X100 rereads its
+        // application after the store read), so a redirected call is patched in both copies.
+        let mut served = source.to_vec();
         require(
             !source.is_empty() && source.len() <= 0x4000000,
             "EXR firmware namespace exceeds its 16 KiB index",
@@ -269,6 +272,28 @@ impl Transport {
                         "EXR start-up milestone call differs",
                     )?;
                     put(ram, call, redirected.unwrap())?;
+                    let served_at = plan
+                        .regions
+                        .iter()
+                        .find(|region| {
+                            matches!(region.source.compression, image::Compression::Raw)
+                                && (region.address..region.address + region.source.size)
+                                    .contains(&call)
+                        })
+                        .and_then(|region| {
+                            (region.source.dat_offset + (call - region.address))
+                                .checked_sub(self.dat_offset)
+                        })
+                        .ok_or_else(|| {
+                            image::Error::Invalid(
+                                "EXR milestone call is not in raw loaded text".into(),
+                            )
+                        })?;
+                    require(
+                        image::word(&served, served_at).ok() == stock,
+                        "EXR served milestone call differs",
+                    )?;
+                    put(&mut served, served_at, redirected.unwrap())?;
                 }
             }
         }
@@ -278,7 +303,7 @@ impl Transport {
             self.indexed_reader.address,
             0xea000000 | ((delta >> 2) as u32 & 0xffffff),
         )?;
-        Ok(source.to_vec())
+        Ok(served)
     }
 }
 
