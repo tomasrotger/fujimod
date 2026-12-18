@@ -104,7 +104,8 @@ impl Clocks {
         let mut dividers = Vec::with_capacity(options.dividers.len());
         for &offset in &options.dividers {
             let divider = word(offset, "divider")?;
-            if plls.contains(&divider) || latches.contains(&divider) || dividers.contains(&divider) {
+            if plls.contains(&divider) || latches.contains(&divider) || dividers.contains(&divider)
+            {
                 return Err(format!(
                     "EXR clock divider offset {offset:#x} is declared twice"
                 ));
