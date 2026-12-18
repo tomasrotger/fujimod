@@ -16,8 +16,8 @@ pub(crate) static LAYOUT: LazyLock<Layout> = LazyLock::new(|| {
     assert!(layout.stage.config + 20 <= layout.stage.size);
     assert!(layout.stage.sram >= 0xfff00448);
     assert!(layout.stage.sram + layout.stage.sram_size <= layout.stage.stack_bottom);
-    assert_eq!(layout.stage.stack_bottom, 0xfff01000);
-    assert_eq!(layout.stage.stack_top, 0xfff01ff8);
+    assert_eq!(layout.stage.stack_bottom, 0xfff00c00);
+    assert_eq!(layout.stage.stack_top, 0xfff00ff8);
     layout
 });
 

@@ -5,10 +5,10 @@
     "offset": 0,
     "size": 1856,
     "config": 1416,
-    "sram": 4293920768,
+    "sram": 4293919816,
     "sram_size": 1644,
-    "stack_bottom": 4293922816,
-    "stack_top": 4293926904
+    "stack_bottom": 4293921792,
+    "stack_top": 4293922808
   },
   "firmware": {
     "address": 36864,
