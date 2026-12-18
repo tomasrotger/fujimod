@@ -56,7 +56,15 @@ pub fn stock_pins(ram: &[u8], table: usize) -> Result<Option<Vec<u32>>> {
 }
 /// The stage loader. With a lamp it toggles it every MiB of `ffuser.bin`, flashes a failure code
 /// and lights it before the handoff. With `pins` (the stock GPIO table) it applies them first.
-pub fn stage(api: &Exr, ram: &[u8], lamp: Option<Lamp>, pins: Option<&[u32]>) -> Result<Vec<u8>> {
+/// With `rom_host` (the RAM address of the card reader's record of the ROM's SD host setup) it fills that record
+/// from `api.sd_host` just before the handoff.
+pub fn stage(
+    api: &Exr,
+    ram: &[u8],
+    lamp: Option<Lamp>,
+    pins: Option<&[u32]>,
+    rom_host: Option<u32>,
+) -> Result<Vec<u8>> {
     require(
         !ram.is_empty() && ram.len() < 0x40000000,
         "Invalid EXR RAM extent",
@@ -102,6 +110,7 @@ pub fn stage(api: &Exr, ram: &[u8], lamp: Option<Lamp>, pins: Option<&[u32]>) ->
     ]
     .into_iter()
     .chain(pins.unwrap_or(&[0; PIN_PORTS * 6]).iter().copied())
+    .chain([api.sd_host, rom_host.unwrap_or(0)])
     .enumerate()
     {
         image::put(&mut bytes, loader.config + i * 4, value)?;
@@ -136,13 +145,17 @@ pub fn package(
         .as_ref()
         .map(|transport| transport.install(api, inverted, plan, &mut ram))
         .transpose()?;
+    let reader = &sd_loader::LAYOUT.firmware;
+    let rom_host = storage
+        .as_ref()
+        .map(|_| (reader.address + reader.symbols["exr_rom_host"]) as u32);
     if let Some(storage) = storage {
         ram.resize((ram.len() + 3) & !3, 0);
         ram.extend_from_slice(&storage);
     }
     let files = vec![
         File::new("ffsys.bin", system)?,
-        File::new("ffboot.bin", stage(api, &ram, lamp, pins)?)?,
+        File::new("ffboot.bin", stage(api, &ram, lamp, pins, rom_host)?)?,
         File::new("ffuser.bin", ram)?,
     ];
     Ok(files)
@@ -163,7 +176,7 @@ mod tests {
             firmware_transport: None,
         };
         let payload = vec![0x35; 70001];
-        let bytes = stage(&api, &payload, None, None).unwrap();
+        let bytes = stage(&api, &payload, None, None, None).unwrap();
         assert!(bytes.len() < 0x10000);
         let config = sd_loader::LAYOUT.stage.config;
         assert_eq!(image::word(&bytes, config + 12).unwrap(), 70001);
@@ -171,7 +184,7 @@ mod tests {
             image::word(&bytes, config + 16).unwrap(),
             xp4::crc32(&payload)
         );
-        assert!(stage(&api, &[], None, None).is_err());
+        assert!(stage(&api, &[], None, None, None).is_err());
         assert!(
             stage(
                 &Exr {
@@ -179,6 +192,7 @@ mod tests {
                     ..api.clone()
                 },
                 &payload,
+                None,
                 None,
                 None
             )
@@ -192,6 +206,7 @@ mod tests {
                 },
                 &payload,
                 None,
+                None,
                 None
             )
             .is_err()
@@ -204,6 +219,7 @@ mod tests {
                 },
                 &payload,
                 None,
+                None,
                 None
             )
             .is_err()
@@ -215,6 +231,7 @@ mod tests {
                     ..api
                 },
                 &payload,
+                None,
                 None,
                 None
             )
@@ -244,14 +261,14 @@ mod tests {
             card_state: 0xfff00234,
             firmware_transport: None,
         };
-        let bytes = stage(&api, &ram, None, Some(&pins)).unwrap();
+        let bytes = stage(&api, &ram, None, Some(&pins), None).unwrap();
         let config = sd_loader::LAYOUT.stage.config;
         assert_eq!(image::word(&bytes, config + 28).unwrap(), PIN_PORTS as u32);
         assert_eq!(
             image::word(&bytes, config + 32 + 7 * 4).unwrap(),
             0xffff0007
         );
-        assert!(stage(&api, &ram, None, Some(&pins[1..])).is_err());
+        assert!(stage(&api, &ram, None, Some(&pins[1..]), None).is_err());
         assert!(stock_pins(&ram, 0x900).unwrap().is_none());
         assert!(stock_pins(&ram[..0x400], 0x800).unwrap().is_none());
     }
