@@ -613,7 +613,8 @@ impl Block18000 {
         self.pending = Some(Transfer {
             due: due(
                 edge.tick
-                    .checked_add(processing_ticks)
+                    .checked_add(self.options.readout_ticks)
+                    .and_then(|end| end.checked_add(processing_ticks))
                     .ok_or("statistics processing deadline overflow")?,
                 self.options.clock.delay(
                     self.spans

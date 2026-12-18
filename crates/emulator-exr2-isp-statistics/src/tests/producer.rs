@@ -39,6 +39,7 @@ fn producer_with_metering(
         pixels_per_tick,
         metering,
         Default::default(),
+        0,
     )
 }
 fn producer_with_completion(
@@ -48,6 +49,7 @@ fn producer_with_completion(
     pixels_per_tick: Option<u64>,
     metering: Option<fujimod_emulator_imaging::exr2_isp::options::metering::Arithmetic>,
     unacknowledged_completion: fujimod_emulator_imaging::exr2_isp::options::producer::UnacknowledgedCompletion,
+    readout_ticks: u64,
 ) -> (Block18000, StatisticsFrames, ImageFrames, IrqRoutes, Memory) {
     let images = ImageFrames::from_pixels(
         ImageLayout {
@@ -75,6 +77,7 @@ fn producer_with_completion(
     let mut d = Block18000::new(
         fujimod_emulator_imaging::exr2_isp::options::producer::Options {
             pixels_per_tick,
+            readout_ticks,
             contrast: None,
             metering,
             clock: fujimod_emulator_imaging::exr2_isp::dma::Clock::Fixed { ticks: 5 },
@@ -159,6 +162,7 @@ fn producer_with_raster_banks() -> (
     let mut d = Block18000::new(
         fujimod_emulator_imaging::exr2_isp::options::producer::Options {
             pixels_per_tick: None,
+            readout_ticks: 0,
             contrast: Some(
                 fujimod_emulator_imaging::exr2_isp::contrast::Arithmetic::SquaredHorizontalGradients { luma_bits: 8 },
             ),
@@ -450,6 +454,7 @@ fn external_statistics_preserve_a_span_overlapping_the_histogram_destination() {
     let mut d = Block18000::new(
         fujimod_emulator_imaging::exr2_isp::options::producer::Options {
             pixels_per_tick: None,
+            readout_ticks: 0,
             contrast: None,
             metering: None,
             clock: fujimod_emulator_imaging::exr2_isp::dma::Clock::Fixed { ticks: 5 },
@@ -688,6 +693,22 @@ fn pixel_processing_precedes_statistics_dma_and_latches_the_exposure() {
 }
 
 #[test]
+fn a_declared_readout_delays_processing_and_dma_until_the_frame_is_read_out() {
+    let (mut d, frames, images, _, mut m) =
+        producer_with_completion(true, 4, 2, Some(2), None, Default::default(), 100);
+    let edge = FrameEdge { index: 1, tick: 10 };
+    images.publish(edge, &[5; 16]).unwrap();
+    frames.publish(edge).unwrap();
+    advance(&mut d, &mut m, 10);
+    // A hundred readout ticks from the edge, then eight pixels at two per tick and five DMA ticks.
+    assert_eq!(d.next_deadline(10), Some(119));
+    advance(&mut d, &mut m, 118);
+    assert!(m.effects.is_empty());
+    advance(&mut d, &mut m, 119);
+    assert_eq!(m.effects.last(), Some(&Effect::Irq(0, 0x2e)));
+}
+
+#[test]
 fn radiometric_and_packed_metering_refuse_competing_bank_sources() {
     use fujimod_emulator_image_formation::exposure::ExposedFrame;
     use fujimod_emulator_imaging::exposure::{Calibration, Exposure};
@@ -882,6 +903,7 @@ fn producer_windows_and_completion_line_are_options() {
     let mut d = Block18000::new(
         fujimod_emulator_imaging::exr2_isp::options::producer::Options {
             pixels_per_tick: None,
+            readout_ticks: 0,
             contrast: None,
             metering: None,
             clock: fujimod_emulator_imaging::exr2_isp::dma::Clock::Fixed { ticks: 5 },
@@ -968,6 +990,7 @@ fn exr_pro_layout_refuses_parameter_bank_arithmetic() {
     let frames = StatisticsFrames::new(vec![]).unwrap();
     let options = fujimod_emulator_imaging::exr2_isp::options::producer::Options {
         pixels_per_tick: None,
+        readout_ticks: 0,
         contrast: None,
         metering: Some(
             fujimod_emulator_imaging::exr2_isp::options::metering::Arithmetic::RgbCellMeans12,
@@ -1003,6 +1026,7 @@ fn a_declared_replacing_producer_takes_the_newest_unacknowledged_record() {
         None,
         None,
         fujimod_emulator_imaging::exr2_isp::options::producer::UnacknowledgedCompletion::Replace,
+        0,
     );
     for (index, tick) in [(1, 10), (2, 15), (3, 20), (4, 25)] {
         frames.publish(FrameEdge { index, tick }).unwrap();

@@ -7,6 +7,11 @@ use serde::{Deserialize, Serialize};
 pub struct Options {
     pub clock: dma::Clock,
     pub pixels_per_tick: Option<u64>,
+    /// Ticks from the frame edge that latches an accumulation to the end of that frame's readout: a sensor's
+    /// statistics for a frame are complete only once the frame has been read out, so processing and the transfer
+    /// start then. 0 (the default) starts them at the edge.
+    #[serde(default)]
+    pub readout_ticks: u64,
     pub ack_ticks: u64,
     pub stop_ticks: u64,
     pub histogram: bool,
