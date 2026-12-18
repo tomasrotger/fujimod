@@ -26,44 +26,20 @@ pub struct Lamp {
     pub pin: u32,
     pub lit_level: u32,
 }
-/// The stock NAND loader's GPIO setup: per port, 64 bytes apart from 0xfff89000, it writes the six
-/// words of a 24-byte table row to +0x18, +0x0c, +0x10, +0x08, +0x00 and +0x04, for 17 ports.
-const STOCK_PINS: [u32; 31] = [
-    0xe52db004, 0xe28db000, 0xe59f206c, 0xe3093018, 0xe34f3ff8, 0xe309c458, 0xe34fcff8, 0xe5920000,
-    0xe1a01003, 0xe401000c, 0xe5920004, 0xe5810000, 0xe2431008, 0xe5920008, 0xe5810000, 0xe2431010,
-    0xe592000c, 0xe5810000, 0xe2431018, 0xe5920014, 0xe5810000, 0xe2431014, 0xe5920010, 0xe5810000,
-    0xe2822018, 0xe2833040, 0xe153000c, 0x1affffea, 0xe28bd000, 0xe8bd0800, 0xe12fff1e,
-];
-pub const PIN_PORTS: usize = 17;
-/// The stock GPIO table at `table` in a RAM image whose offsets are addresses, as it stands in
-/// `ram` (with any loader default already changed there), when a stock setup routine of this
-/// shape reads it; a loader with another setup routine has none.
-pub fn stock_pins(ram: &[u8], table: usize) -> Result<Option<Vec<u32>>> {
-    let routine = (0..=ram.len().saturating_sub(0x80)).step_by(4).any(|at| {
-        STOCK_PINS
-            .iter()
-            .enumerate()
-            .all(|(i, w)| image::word(ram, at + i * 4).is_ok_and(|v| v == *w))
-            && image::word(ram, at + 0x7c).is_ok_and(|v| v as usize == table)
-    });
-    if !routine {
-        return Ok(None);
-    }
-    (0..PIN_PORTS * 6)
-        .map(|i| image::word(ram, table + i * 4))
-        .collect::<Result<_>>()
-        .map(Some)
+/// The card reader's records the stage fills at the handoff: the ROM's SD host setup and the store dump target.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReaderRecords {
+    pub rom_host: u32,
+    pub dump: u32,
 }
-/// The stage loader. With a lamp it toggles it every MiB of `ffuser.bin`, flashes a failure code
-/// and lights it before the handoff. With `pins` (the stock GPIO table) it applies them first.
-/// With `rom_host` (the RAM address of the card reader's record of the ROM's SD host setup) it fills that record
-/// from `api.sd_host` just before the handoff.
+/// The stage loader. With a lamp it toggles it every 32 KiB of `ffuser.bin`, flashes a failure code
+/// and lights it before the handoff. With `reader` it fills the card reader's records just before
+/// the handoff, while the ROM's file routines still work.
 pub fn stage(
     api: &Exr,
     ram: &[u8],
     lamp: Option<Lamp>,
-    pins: Option<&[u32]>,
-    rom_host: Option<u32>,
+    reader: Option<ReaderRecords>,
 ) -> Result<Vec<u8>> {
     require(
         !ram.is_empty() && ram.len() < 0x40000000,
@@ -92,10 +68,6 @@ pub fn stage(
         }),
         "EXR stage lamp differs",
     )?;
-    require(
-        pins.is_none_or(|pins| pins.len() == PIN_PORTS * 6),
-        "EXR stage GPIO table differs",
-    )?;
     let loader = &sd_loader::LAYOUT.stage;
     let mut bytes = loader.bytes().to_vec();
     for (i, value) in [
@@ -106,11 +78,12 @@ pub fn stage(
         xp4::crc32(ram),
         lamp.map_or(0, |lamp| lamp.gpio),
         lamp.map_or(0, |lamp| lamp.pin | lamp.lit_level << 8),
-        pins.map_or(0, |_| PIN_PORTS as u32),
+        api.sd_host,
+        reader.map_or(0, |reader| reader.rom_host),
+        reader.map_or(0, |reader| reader.dump),
+        api.next_cluster,
     ]
     .into_iter()
-    .chain(pins.unwrap_or(&[0; PIN_PORTS * 6]).iter().copied())
-    .chain([api.sd_host, rom_host.unwrap_or(0)])
     .enumerate()
     {
         image::put(&mut bytes, loader.config + i * 4, value)?;
@@ -128,7 +101,6 @@ pub fn package(
     plan: &Plan,
     mut ram: Vec<u8>,
     lamp: Option<Lamp>,
-    pins: Option<&[u32]>,
 ) -> Result<Vec<File>> {
     require(
         plan.entry == 0 && header.entry == 0 && header.load_address == 0,
@@ -145,17 +117,18 @@ pub fn package(
         .as_ref()
         .map(|transport| transport.install(api, inverted, plan, &mut ram))
         .transpose()?;
-    let reader = &sd_loader::LAYOUT.firmware;
-    let rom_host = storage
-        .as_ref()
-        .map(|_| (reader.address + reader.symbols["exr_rom_host"]) as u32);
+    let symbols = &sd_loader::LAYOUT.firmware;
+    let reader = storage.as_ref().map(|_| ReaderRecords {
+        rom_host: (symbols.address + symbols.symbols["exr_rom_host"]) as u32,
+        dump: (symbols.address + symbols.symbols["exr_dump_target"]) as u32,
+    });
     if let Some(storage) = storage {
         ram.resize((ram.len() + 3) & !3, 0);
         ram.extend_from_slice(&storage);
     }
     let files = vec![
         File::new("ffsys.bin", system)?,
-        File::new("ffboot.bin", stage(api, &ram, lamp, pins, rom_host)?)?,
+        File::new("ffboot.bin", stage(api, &ram, lamp, reader)?)?,
         File::new("ffuser.bin", ram)?,
     ];
     Ok(files)
@@ -176,7 +149,7 @@ mod tests {
             firmware_transport: None,
         };
         let payload = vec![0x35; 70001];
-        let bytes = stage(&api, &payload, None, None, None).unwrap();
+        let bytes = stage(&api, &payload, None, None).unwrap();
         assert!(bytes.len() < 0x10000);
         let config = sd_loader::LAYOUT.stage.config;
         assert_eq!(image::word(&bytes, config + 12).unwrap(), 70001);
@@ -184,7 +157,7 @@ mod tests {
             image::word(&bytes, config + 16).unwrap(),
             xp4::crc32(&payload)
         );
-        assert!(stage(&api, &[], None, None, None).is_err());
+        assert!(stage(&api, &[], None, None).is_err());
         assert!(
             stage(
                 &Exr {
@@ -192,7 +165,6 @@ mod tests {
                     ..api.clone()
                 },
                 &payload,
-                None,
                 None,
                 None
             )
@@ -206,7 +178,6 @@ mod tests {
                 },
                 &payload,
                 None,
-                None,
                 None
             )
             .is_err()
@@ -218,7 +189,6 @@ mod tests {
                     ..api.clone()
                 },
                 &payload,
-                None,
                 None,
                 None
             )
@@ -232,7 +202,6 @@ mod tests {
                 },
                 &payload,
                 None,
-                None,
                 None
             )
             .is_err()
@@ -240,18 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_carries_the_stock_gpio_table_a_setup_routine_reads() {
-        let mut ram = vec![0u8; 0x1000];
-        for (i, w) in STOCK_PINS.iter().enumerate() {
-            image::put(&mut ram, 0x400 + i * 4, *w).unwrap();
-        }
-        image::put(&mut ram, 0x47c, 0x800).unwrap();
-        for i in 0..PIN_PORTS * 6 {
-            image::put(&mut ram, 0x800 + i * 4, 0xffff0000 | i as u32).unwrap();
-        }
-        let pins = stock_pins(&ram, 0x800).unwrap().unwrap();
-        assert_eq!(pins.len(), PIN_PORTS * 6);
-        assert_eq!(pins[7], 0xffff0007);
+    fn stage_carries_the_sd_host_and_reader_records() {
         let api = Exr {
             open: 0x80001a74,
             read: 0x80001b38,
@@ -261,15 +219,18 @@ mod tests {
             card_state: 0xfff00234,
             firmware_transport: None,
         };
-        let bytes = stage(&api, &ram, None, Some(&pins), None).unwrap();
+        let records = ReaderRecords {
+            rom_host: 0x9b80,
+            dump: 0x9b90,
+        };
+        let bytes = stage(&api, &[1; 64], None, Some(records)).unwrap();
         let config = sd_loader::LAYOUT.stage.config;
-        assert_eq!(image::word(&bytes, config + 28).unwrap(), PIN_PORTS as u32);
+        let word = |index: usize| image::word(&bytes, config + index * 4).unwrap();
         assert_eq!(
-            image::word(&bytes, config + 32 + 7 * 4).unwrap(),
-            0xffff0007
+            [word(7), word(8), word(9), word(10)],
+            [0xfff44000, 0x9b80, 0x9b90, 0x8000134c]
         );
-        assert!(stage(&api, &ram, None, Some(&pins[1..]), None).is_err());
-        assert!(stock_pins(&ram, 0x900).unwrap().is_none());
-        assert!(stock_pins(&ram[..0x400], 0x800).unwrap().is_none());
+        let bytes = stage(&api, &[1; 64], None, None).unwrap();
+        assert_eq!(image::word(&bytes, config + 36).unwrap(), 0);
     }
 }

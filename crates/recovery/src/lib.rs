@@ -681,21 +681,12 @@ impl Recipe {
                         image::Error::Invalid("Missing EXR filesystem ABI".into())
                     })?;
                     let mut ram = image::transform(&inverted, plan)?;
-                    let green = green_led::preserve_loader_green(self, source, &mut ram)?;
+                    green_led::preserve_loader_green(self, source, &mut ram)?;
                     if let Some(overlay) = overlay {
                         image::overlay(&mut ram, plan, overlay)?;
                     }
                     let lamp = green_led::exr_lamp(self, source)?;
-                    // The green row's data word sits 20 bytes into its port's 24-byte row.
-                    let pins = match (lamp, green.first()) {
-                        (Some(lamp), Some(&(at, _, _))) => exr::stock_pins(
-                            &ram,
-                            at - 20 - ((lamp.gpio - 0xfff89000) / 64) as usize * 24,
-                        )?,
-                        _ => None,
-                    };
-                    let mut files =
-                        exr::package(api, header, &inverted, plan, ram, lamp, pins.as_deref())?;
+                    let mut files = exr::package(api, header, &inverted, plan, ram, lamp)?;
                     early_led::stage(self, source, &mut files[1].bytes, 0, 0, 0xffff)?;
                     files
                 }
