@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "image_bytes": 5792,
+  "image_bytes": 5888,
   "stage": {
     "offset": 0,
     "size": 1856,
@@ -13,13 +13,16 @@
   "firmware": {
     "address": 36864,
     "offset": 1856,
-    "size": 3936,
+    "size": 4032,
     "symbols": {
-      "exr_firmware_config": 2780,
-      "exr_firmware_indexed": 1340,
-      "exr_firmware_indexed3": 2232,
-      "exr_firmware_indexed4": 2212,
-      "exr_store_dump": 2256
+      "exr_firmware_config": 2868,
+      "exr_firmware_indexed": 1408,
+      "exr_firmware_indexed3": 2316,
+      "exr_firmware_indexed4": 2296,
+      "exr_milestone1": 0,
+      "exr_milestone2": 12,
+      "exr_milestone3": 24,
+      "exr_store_dump": 2344
     }
   }
 }

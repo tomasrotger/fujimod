@@ -59,6 +59,17 @@ pub struct StoreDump {
     /// A valid store's 16-bit signature and its offset, as the start-up checks it after the read. The reader stops
     /// the camera instead of letting the start-up act on a store without it.
     pub signature: StoreSignature,
+    /// Up to three start-up milestones before the read: milestone k redirects each of its stock `bl` calls to the
+    /// reader, which flashes the lamp k times and then enters the stock routine.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub milestones: Vec<Milestone>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Milestone {
+    /// The `bl` instructions that reach `routine`.
+    pub calls: Vec<usize>,
+    pub routine: usize,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +86,8 @@ pub struct Signal {
     /// The pin level that lights the lamp.
     pub lit_level: u32,
 }
+/// The reader entries that milestones 1..3 redirect their calls to.
+const MILESTONES: [&str; 3] = ["exr_milestone1", "exr_milestone2", "exr_milestone3"];
 /// The `bl` at `at` that reaches `target`, if it is within range.
 fn branch_link(at: usize, target: usize) -> Option<u32> {
     let delta = target as i64 - at as i64 - 8;
@@ -91,6 +104,12 @@ impl Transport {
     ) -> Result<Vec<u8>> {
         let slot = &self.loader_reservation;
         let loader = &sd_loader::LAYOUT.firmware;
+        let milestone = |index: usize| {
+            self.store_dump
+                .as_ref()
+                .and_then(|dump| dump.milestones.get(index))
+                .map_or(0, |milestone| milestone.routine)
+        };
         require(
             slot.address == BASE
                 && loader.address == BASE
@@ -179,12 +198,15 @@ impl Transport {
             api.card_state as usize,
             self.store_dump.as_ref().map_or(0, |dump| dump.routine),
             self.store_dump.as_ref().map_or(0, |dump| dump.signal.gpio),
-            self.store_dump
-                .as_ref()
-                .map_or(0, |dump| (dump.signal.pin | dump.signal.lit_level << 8) as usize),
+            self.store_dump.as_ref().map_or(0, |dump| {
+                (dump.signal.pin | dump.signal.lit_level << 8) as usize
+            }),
             self.store_dump.as_ref().map_or(0, |dump| {
                 (dump.signature.offset | dump.signature.value << 16) as usize
             }),
+            milestone(0),
+            milestone(1),
+            milestone(2),
         ]
         .into_iter()
         .enumerate()
@@ -230,6 +252,25 @@ impl Transport {
                 "EXR store dump call differs",
             )?;
             put(ram, dump.call, wrapper.unwrap())?;
+            require(
+                dump.milestones.len() <= 3,
+                "EXR store dump has too many milestones",
+            )?;
+            for (index, milestone) in dump.milestones.iter().enumerate() {
+                let entry = loader.address + loader.symbols[MILESTONES[index]];
+                for &call in &milestone.calls {
+                    let stock = branch_link(call, milestone.routine);
+                    let redirected = branch_link(call, entry);
+                    require(
+                        call & 3 == 0
+                            && stock.is_some()
+                            && redirected.is_some()
+                            && image::word(ram, call).ok() == stock,
+                        "EXR start-up milestone call differs",
+                    )?;
+                    put(ram, call, redirected.unwrap())?;
+                }
+            }
         }
         ram[BASE..BASE + program.len()].copy_from_slice(&program);
         put(
@@ -269,7 +310,11 @@ mod tests {
         fill_at(&mut ram, 0x300c4, 0x30304, 0x11800);
         let fills = reset_fills(&ram);
         assert_eq!(fills, [(0x1800, 0x4000), (0x11800, 0x14000)]);
-        assert!(fills.iter().all(|(start, end)| *end <= BASE || *start >= BASE + 0x1000));
+        assert!(
+            fills
+                .iter()
+                .all(|(start, end)| *end <= BASE || *start >= BASE + 0x1000)
+        );
     }
 
     #[test]
