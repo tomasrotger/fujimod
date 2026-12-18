@@ -31,6 +31,8 @@ pub struct Lamp {
 pub struct ReaderRecords {
     pub rom_host: u32,
     pub dump: u32,
+    /// Where the stage leaves `ffuser.bin`'s location, for the reader's own PIO reads.
+    pub image: u32,
 }
 /// The stage loader. With a lamp it toggles it every 32 KiB of `ffuser.bin`, flashes a failure code
 /// and lights it before the handoff. With `reader` it fills the card reader's records just before
@@ -82,6 +84,7 @@ pub fn stage(
         reader.map_or(0, |reader| reader.rom_host),
         reader.map_or(0, |reader| reader.dump),
         api.next_cluster,
+        reader.map_or(0, |reader| reader.image),
     ]
     .into_iter()
     .enumerate()
@@ -121,6 +124,7 @@ pub fn package(
     let reader = storage.as_ref().map(|_| ReaderRecords {
         rom_host: (symbols.address + symbols.symbols["exr_rom_host"]) as u32,
         dump: (symbols.address + symbols.symbols["exr_dump_target"]) as u32,
+        image: (symbols.address + symbols.symbols["exr_image_target"]) as u32,
     });
     if let Some(storage) = storage {
         ram.resize((ram.len() + 3) & !3, 0);
@@ -222,13 +226,14 @@ mod tests {
         let records = ReaderRecords {
             rom_host: 0x9b80,
             dump: 0x9b90,
+            image: 0x9ba0,
         };
         let bytes = stage(&api, &[1; 64], None, Some(records)).unwrap();
         let config = sd_loader::LAYOUT.stage.config;
         let word = |index: usize| image::word(&bytes, config + index * 4).unwrap();
         assert_eq!(
-            [word(7), word(8), word(9), word(10)],
-            [0xfff44000, 0x9b80, 0x9b90, 0x8000134c]
+            [word(7), word(8), word(9), word(10), word(11)],
+            [0xfff44000, 0x9b80, 0x9b90, 0x8000134c, 0x9ba0]
         );
         let bytes = stage(&api, &[1; 64], None, None).unwrap();
         assert_eq!(image::word(&bytes, config + 36).unwrap(), 0);
