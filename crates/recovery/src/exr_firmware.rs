@@ -113,8 +113,9 @@ impl Transport {
         require(
             slot.address == BASE
                 && loader.address == BASE
-                && slot.size == 0x1000
-                && loader.bytes().len() <= slot.size,
+                && slot.size == 0x1200
+                && loader.address + loader.bytes().len() <= loader.scratch_end
+                && loader.scratch_end <= slot.address + slot.size,
             "EXR firmware reader reservation differs",
         )?;
         hash(extent(ram, slot.address, slot.size)?, &slot.sha256)?;
@@ -338,7 +339,7 @@ mod tests {
         assert!(
             fills
                 .iter()
-                .all(|(start, end)| *end <= BASE || *start >= BASE + 0x1000)
+                .all(|(start, end)| *end <= BASE || *start >= BASE + 0x1200)
         );
     }
 

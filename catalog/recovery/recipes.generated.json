@@ -3400,8 +3400,8 @@
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6217176,
@@ -3627,8 +3627,8 @@
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 8056592,
@@ -11044,8 +11044,8 @@
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6545468,
@@ -17841,8 +17841,8 @@
       "firmware_transport": {
         "loader_reservation": {
           "address": 36864,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6214364,

@@ -54,6 +54,9 @@ pub(crate) struct Firmware {
     offset: usize,
     size: usize,
     pub symbols: BTreeMap<String, usize>,
+    /// One past the reader's uninitialized scratch buffer, which follows its image inside the reservation and is
+    /// not part of the image.
+    pub scratch_end: usize,
 }
 impl Firmware {
     pub fn bytes(&self) -> &'static [u8] {
