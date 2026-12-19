@@ -1,31 +1,31 @@
 {
   "schema": 1,
-  "image_bytes": 5800,
+  "image_bytes": 5784,
   "stage": {
     "offset": 0,
-    "size": 1856,
-    "config": 1808,
+    "size": 1864,
+    "config": 1816,
     "sram": 4293919816,
-    "sram_size": 1644,
+    "sram_size": 1652,
     "stack_bottom": 4293921792,
     "stack_top": 4293922808
   },
   "firmware": {
     "address": 36864,
-    "offset": 1856,
-    "size": 3944,
+    "offset": 1864,
+    "size": 3920,
     "symbols": {
-      "exr_dump_target": 3908,
-      "exr_firmware_config": 3812,
-      "exr_firmware_indexed": 1332,
-      "exr_firmware_indexed3": 3108,
-      "exr_firmware_indexed4": 3088,
-      "exr_image_target": 3920,
+      "exr_dump_target": 3884,
+      "exr_firmware_config": 3784,
+      "exr_firmware_indexed": 1268,
+      "exr_firmware_indexed3": 3052,
+      "exr_firmware_indexed4": 3032,
+      "exr_image_target": 3896,
       "exr_milestone1": 0,
       "exr_milestone2": 12,
       "exr_milestone3": 24,
-      "exr_rom_host": 3880,
-      "exr_store_dump": 3244
+      "exr_rom_host": 3852,
+      "exr_store_dump": 3208
     },
     "scratch_end": 41472
   }
