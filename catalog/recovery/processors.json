@@ -23,7 +23,10 @@
     "file_api": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     }
   },
   "exrpro": {
@@ -37,7 +40,10 @@
     "file_api": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     }
   },
   "xpp": {

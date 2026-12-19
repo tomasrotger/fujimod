@@ -3394,11 +3394,14 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
-          "address": 8192,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "address": 36864,
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6217176,
@@ -3618,11 +3621,14 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
-          "address": 8192,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "address": 36864,
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 8056592,
@@ -3644,7 +3650,40 @@
           200180,
           200220,
           201604
-        ]
+        ],
+        "store_dump": {
+          "call": 8018628,
+          "routine": 8052692,
+          "signal": {
+            "gpio": 4294480832,
+            "pin": 2,
+            "lit_level": 0
+          },
+          "signature": {
+            "offset": 512,
+            "value": 43605
+          },
+          "milestones": [
+            {
+              "calls": [
+                8160336
+              ],
+              "routine": 8160156
+            },
+            {
+              "calls": [
+                13624720
+              ],
+              "routine": 13682660
+            },
+            {
+              "calls": [
+                265696
+              ],
+              "routine": 271024
+            }
+          ]
+        }
       }
     },
     "setup": null,
@@ -8372,7 +8411,10 @@
     "exr": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     },
     "setup": null,
     "xp5": null,
@@ -10996,11 +11038,14 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
-          "address": 8192,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "address": 36864,
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6545468,
@@ -16257,7 +16302,10 @@
     "exr": {
       "open": 2147490420,
       "read": 2147490616,
-      "filesystem": 4293918720
+      "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284
     },
     "setup": null,
     "xp5": null,
@@ -17787,11 +17835,14 @@
       "open": 2147490420,
       "read": 2147490616,
       "filesystem": 4293918720,
+      "next_cluster": 2147488588,
+      "sd_host": 4294197248,
+      "card_state": 4293919284,
       "firmware_transport": {
         "loader_reservation": {
-          "address": 8192,
-          "size": 4096,
-          "sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"
+          "address": 36864,
+          "size": 4608,
+          "sha256": "d397edef4cf4719aa6670603a4abe242d870f1ac33e619dc894b24dc1eb9b413"
         },
         "indexed_reader": {
           "address": 6214364,

@@ -1284,6 +1284,7 @@ fn producer_with_metering(
     let mut d = Block18000::new(
         fujimod_emulator_imaging::exr2_isp::options::producer::Options {
             pixels_per_tick,
+            readout_ticks: 0,
             contrast: None,
             metering,
             clock: fujimod_emulator_imaging::exr2_isp::dma::Clock::Fixed { ticks: 5 },
@@ -1296,6 +1297,7 @@ fn producer_with_metering(
             parameter_base: 0xfff28000,
             irq: 0x2e,
             mode_layout: Default::default(),
+            unacknowledged_completion: Default::default(),
         },
         producer::Wiring {
             grid: None,

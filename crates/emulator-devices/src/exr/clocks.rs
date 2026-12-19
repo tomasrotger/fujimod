@@ -1,6 +1,9 @@
-//! EXR clock mux/PLL latches; the PLL offsets and the latch set are declared
-//! inputs. Each PLL's enable bit 28 and lock bit 24 use virtual settling time.
-//! Frequencies and analog lock timing are unmeasured declared inputs.
+//! EXR clock mux/PLL latches; the PLL offsets, divider offsets and the latch set
+//! are declared inputs. Each PLL's enable bit 28 and lock bit 24 use virtual
+//! settling time. A write to a divider word raises its busy bit 28 for the same
+//! settling time: firmware waits for it to clear before and after a switch, or
+//! only checks that the switch started. Frequencies and analog timing are
+//! unmeasured declared inputs.
 use crate::{Cx, Device};
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +13,7 @@ const READY: u32 = 0x80;
 const WORDS: usize = 0x88 / 4;
 const ENABLE: u32 = 1 << 28;
 const LOCKED: u32 = 1 << 24;
+const BUSY: u32 = 1 << 28;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Options {
@@ -22,6 +26,11 @@ pub struct Options {
     /// +84 except the PLL unless declared.
     #[serde(default = "exr_latches")]
     pub latches: Vec<u32>,
+    /// Byte offsets of divider words: bits written are kept, and each write
+    /// raises busy bit 28 until the settling time has passed. None unless
+    /// declared.
+    #[serde(default)]
+    pub dividers: Vec<u32>,
 }
 fn exr_plls() -> Vec<u32> {
     vec![0x34]
@@ -39,6 +48,9 @@ struct State {
     registers: Vec<u32>,
     /// Lock deadline of each declared PLL, in declaration order.
     due: Vec<Option<u64>>,
+    /// Busy deadline of each declared divider, in declaration order.
+    #[serde(default)]
+    divider_due: Vec<Option<u64>>,
 }
 pub struct Clocks {
     options: Options,
@@ -46,6 +58,8 @@ pub struct Clocks {
     plls: Vec<usize>,
     /// Word indices of the declared latch registers.
     latches: Vec<usize>,
+    /// Word indices of the declared divider registers.
+    dividers: Vec<usize>,
     state: State,
 }
 impl Clocks {
@@ -87,14 +101,31 @@ impl Clocks {
             }
             latches.push(latch);
         }
+        let mut dividers = Vec::with_capacity(options.dividers.len());
+        for &offset in &options.dividers {
+            let divider = word(offset, "divider")?;
+            if plls.contains(&divider) || latches.contains(&divider) || dividers.contains(&divider)
+            {
+                return Err(format!(
+                    "EXR clock divider offset {offset:#x} is declared twice"
+                ));
+            }
+            dividers.push(divider);
+        }
         let mut registers = vec![0; WORDS];
         registers[READY as usize / 4] = u32::from(options.reset_ready) << 16;
         let due = vec![None; plls.len()];
+        let divider_due = vec![None; dividers.len()];
         Ok(Self {
             options,
             plls,
             latches,
-            state: State { registers, due },
+            dividers,
+            state: State {
+                registers,
+                due,
+                divider_due,
+            },
         })
     }
     fn index(&self, address: u64, size: u8) -> Option<usize> {
@@ -103,8 +134,11 @@ impl Clocks {
             return None;
         }
         let index = (offset / 4) as usize;
-        (self.plls.contains(&index) || index == READY as usize / 4 || self.latches.contains(&index))
-            .then_some(index)
+        (self.plls.contains(&index)
+            || index == READY as usize / 4
+            || self.latches.contains(&index)
+            || self.dividers.contains(&index))
+        .then_some(index)
     }
 }
 impl Device for Clocks {
@@ -146,17 +180,36 @@ impl Device for Clocks {
             };
             self.state.registers[index] = word & !LOCKED;
             self.state.due[pll] = due;
+        } else if let Some(divider) = self.dividers.iter().position(|&d| d == index) {
+            let Some(due) = cx.now().checked_add(self.options.settle_ticks) else {
+                cx.fail("EXR divider deadline overflow");
+                return;
+            };
+            self.state.registers[index] = word | BUSY;
+            self.state.divider_due[divider] = Some(due);
         } else {
             self.state.registers[index] = word;
         }
     }
     fn next_deadline(&self, _now: u64) -> Option<u64> {
-        self.state.due.iter().flatten().copied().min()
+        self.state
+            .due
+            .iter()
+            .chain(&self.state.divider_due)
+            .flatten()
+            .copied()
+            .min()
     }
     fn advance(&mut self, cx: &mut Cx<'_>) {
         for (pll, due) in self.plls.iter().zip(&mut self.state.due) {
             if due.is_some_and(|due| due <= cx.now()) {
                 self.state.registers[*pll] |= LOCKED;
+                *due = None;
+            }
+        }
+        for (divider, due) in self.dividers.iter().zip(&mut self.state.divider_due) {
+            if due.is_some_and(|due| due <= cx.now()) {
+                self.state.registers[*divider] &= !BUSY;
                 *due = None;
             }
         }
@@ -178,6 +231,12 @@ impl Device for Clocks {
             || self.plls.iter().zip(&state.due).any(|(&pll, due)| {
                 due.is_some() && state.registers[pll] & (ENABLE | LOCKED) != ENABLE
             })
+            || state.divider_due.len() != self.dividers.len()
+            || self
+                .dividers
+                .iter()
+                .zip(&state.divider_due)
+                .any(|(&divider, due)| due.is_some() != (state.registers[divider] & BUSY != 0))
         {
             return Err("invalid EXR clock checkpoint".into());
         }
@@ -229,12 +288,51 @@ mod tests {
         assert!(host.effects.is_empty());
     }
     #[test]
+    fn a_divider_write_is_busy_until_the_settling_time_then_reads_back() {
+        let mut model = Clocks::new(Options {
+            settle_ticks: 10,
+            reset_ready: true,
+            plls: vec![0x34],
+            latches: vec![0x84],
+            dividers: vec![0x0, 0x4],
+        })
+        .unwrap();
+        let mut host = TestHost::new();
+        host.now = 50;
+        assert_eq!(read(&mut model, &mut host, BASE), 0);
+        write(&mut model, &mut host, BASE, 5);
+        // Seen as started right after the write, as a switch that waits for bit 28 to rise expects.
+        assert_eq!(read(&mut model, &mut host, BASE), u64::from(BUSY | 5));
+        assert_eq!(model.next_deadline(50), Some(60));
+        let saved = model.save();
+        advance(&mut model, &mut host, 59);
+        assert_eq!(read(&mut model, &mut host, BASE), u64::from(BUSY | 5));
+        advance(&mut model, &mut host, 60);
+        // Then clear, as a switch that waits for bit 28 to fall expects.
+        assert_eq!(read(&mut model, &mut host, BASE), 5);
+        assert_eq!(model.next_deadline(60), None);
+        model.restore(&saved).unwrap();
+        assert_eq!(read(&mut model, &mut host, BASE), u64::from(BUSY | 5));
+        assert!(
+            Clocks::new(Options {
+                settle_ticks: 1,
+                reset_ready: true,
+                plls: vec![0x34],
+                latches: vec![0x0],
+                dividers: vec![0x0],
+            })
+            .is_err()
+        );
+        assert!(host.effects.is_empty());
+    }
+    #[test]
     fn pll_offset_and_latches_are_declared() {
         let mut model = Clocks::new(Options {
             settle_ticks: 5,
             reset_ready: false,
             plls: vec![0x40, 0x48],
             latches: vec![0x0, 0x28, 0x58, 0x5c, 0x84],
+            dividers: vec![],
         })
         .unwrap();
         let mut host = TestHost::new();
@@ -277,6 +375,7 @@ mod tests {
             reset_ready: false,
             plls: vec![pll],
             latches,
+            dividers: vec![],
         };
         assert!(
             Clocks::new(Options {
@@ -284,6 +383,7 @@ mod tests {
                 reset_ready: false,
                 plls: vec![0x40, 0x40],
                 latches: vec![],
+                dividers: vec![],
             })
             .is_err()
         );

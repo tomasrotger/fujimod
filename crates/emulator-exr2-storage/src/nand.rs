@@ -22,9 +22,15 @@ pub struct Options {
     pub erase_ticks: u64,
     #[serde(default = "default_base")]
     pub base: u64,
+    /// Core interrupt line the command-complete interrupt (+0x54 bit 3) raises.
+    #[serde(default = "default_irq")]
+    pub irq: u32,
 }
 fn default_base() -> u64 {
     0xfff52000
+}
+fn default_irq() -> u32 {
+    80
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum Operation {
@@ -96,6 +102,9 @@ impl NandController {
         }
         if options.base & 0xfff != 0 || options.base > u64::from(u32::MAX) {
             return Err("NAND register base must be a 4 KiB aligned 32-bit address".into());
+        }
+        if options.irq >= 128 {
+            return Err("NAND interrupt line exceeds the interrupt controller".into());
         }
         let mut regs = vec![0; 0x900 / 4].into_boxed_slice();
         for offset in [0x40, 0x44, 0x48, 0x4c] {
@@ -584,7 +593,7 @@ impl NandController {
         self.set(0x54, self.get(0x54) | 1);
         self.set(0xc8, 0);
         if self.get(0x54) & 8 != 0 {
-            cx.raise_irq(pending.core, 80)?;
+            cx.raise_irq(pending.core, self.options.irq)?;
         }
         Ok(())
     }

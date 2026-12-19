@@ -35,6 +35,10 @@ pub struct BusParts {
     pub pwic_registers: WordMap,
     pub pwic_prefix: Option<u32>,
     pub secondary_usb_connected: bool,
+    /// The primary channel's command-register endpoint whose first four
+    /// registers drive a lens motor bridge, when one is attached.
+    #[serde(default)]
+    pub bridge_address: Option<u8>,
 }
 impl Default for BusParts {
     fn default() -> Self {
@@ -65,6 +69,7 @@ impl Default for BusParts {
             pwic_registers: WordMap::default(),
             pwic_prefix: None,
             secondary_usb_connected: false,
+            bridge_address: None,
         }
     }
 }

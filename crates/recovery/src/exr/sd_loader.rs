@@ -16,8 +16,8 @@ pub(crate) static LAYOUT: LazyLock<Layout> = LazyLock::new(|| {
     assert!(layout.stage.config + 20 <= layout.stage.size);
     assert!(layout.stage.sram >= 0xfff00448);
     assert!(layout.stage.sram + layout.stage.sram_size <= layout.stage.stack_bottom);
-    assert_eq!(layout.stage.stack_bottom, 0xfff01000);
-    assert_eq!(layout.stage.stack_top, 0xfff01ff8);
+    assert_eq!(layout.stage.stack_bottom, 0xfff00c00);
+    assert_eq!(layout.stage.stack_top, 0xfff00ff8);
     layout
 });
 
@@ -54,6 +54,9 @@ pub(crate) struct Firmware {
     offset: usize,
     size: usize,
     pub symbols: BTreeMap<String, usize>,
+    /// One past the reader's uninitialized scratch buffer, which follows its image inside the reservation and is
+    /// not part of the image.
+    pub scratch_end: usize,
 }
 impl Firmware {
     pub fn bytes(&self) -> &'static [u8] {
